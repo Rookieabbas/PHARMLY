@@ -1,6 +1,6 @@
 import React from "react";
 import { motion as Motion, AnimatePresence } from "framer-motion";
-import { CheckCircle2, Printer, X, Receipt, Calendar, Hash } from "lucide-react";
+import { CheckCircle2, Printer, X, Receipt, Calendar, Hash, MessageCircle } from "lucide-react";
 import { TactileButton } from "./ui/TactileUI";
 
 export default function InvoiceModal({ bill, onClose }) {
@@ -10,6 +10,28 @@ export default function InvoiceModal({ bill, onClose }) {
     dateStyle: "medium",
     timeStyle: "short",
   });
+
+  const handleShareWhatsApp = () => {
+    const lines = bill.items.map(
+      (item) =>
+        `• ${item.name} × ${item.qty} = ₹${(item.qty * item.price).toFixed(2)}`
+    );
+    const text = [
+      `*Pharmly Apothecary — Receipt*`,
+      `Invoice: ${bill.invoiceId}`,
+      `Date: ${formattedDate}`,
+      ``,
+      ...lines,
+      ``,
+      `Total Units: ${bill.totalItems}`,
+      `*Grand Total: ₹${Number(bill.total).toFixed(2)}*`,
+      ``,
+      `Thank you for visiting Pharmly!`,
+    ].join("\n");
+
+    const url = `https://wa.me/?text=${encodeURIComponent(text)}`;
+    window.open(url, "_blank", "noopener,noreferrer");
+  };
 
   return (
     <AnimatePresence>
@@ -115,16 +137,24 @@ export default function InvoiceModal({ bill, onClose }) {
           </div>
 
           {/* Actions */}
-          <div className="no-print px-6 pb-6 pt-2 flex items-center gap-2.5">
+          <div className="no-print px-6 pb-6 pt-2 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
             <TactileButton
               variant="secondary"
               className="flex-1"
               icon={Printer}
               onClick={() => window.print()}
             >
-              Print Invoice
+              Print
             </TactileButton>
-            <TactileButton variant="primary" className="flex-1" onClick={onClose}>
+            <TactileButton
+              variant="sage"
+              className="flex-1"
+              icon={MessageCircle}
+              onClick={handleShareWhatsApp}
+            >
+              Share on WhatsApp
+            </TactileButton>
+            <TactileButton variant="primary" className="sm:px-5" onClick={onClose}>
               Done
             </TactileButton>
           </div>

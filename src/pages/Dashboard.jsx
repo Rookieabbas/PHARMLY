@@ -13,6 +13,7 @@ import {
   TrendingUp,
   CheckCircle2,
   DatabaseZap,
+  QrCode,
 } from "lucide-react";
 import {
   ResponsiveContainer,
@@ -43,7 +44,7 @@ function Dashboard() {
   const [error, setError] = useState(false);
 
   const navigate = useNavigate();
-  const { sessionSales, startListening, isListening } = usePharmacy();
+  const { sessionSales, startListening, isListening, setRxScannerOpen } = usePharmacy();
 
   const fetchDashboardData = async () => {
     try {
@@ -389,6 +390,28 @@ function Dashboard() {
                 </div>
               </div>
               <ArrowRight size={16} className="shrink-0" />
+            </Motion.button>
+
+            <Motion.button
+              type="button"
+              whileTap={{ scale: 0.98 }}
+              onClick={() => setRxScannerOpen(true)}
+              className="w-full p-3.5 rounded-2xl bg-[var(--bg-subtle)] hover:bg-[var(--bg-hover)] border border-[var(--border-default)] flex items-center justify-between transition-colors cursor-pointer text-left"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-[#FDF0EC] dark:bg-[#F0643B]/15 text-[var(--accent-dock)] flex items-center justify-center shrink-0">
+                  <QrCode size={18} />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-[var(--text-primary)] truncate">
+                    Scan Rx QR
+                  </p>
+                  <p className="text-[11px] text-[var(--text-muted)] truncate">
+                    Auto-fill POS cart from prescription QR
+                  </p>
+                </div>
+              </div>
+              <ArrowRight size={15} className="text-[var(--text-muted)] shrink-0" />
             </Motion.button>
 
             <Motion.button

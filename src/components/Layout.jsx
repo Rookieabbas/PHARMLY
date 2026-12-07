@@ -24,6 +24,7 @@ import { PharmacyProvider } from "../utils/pharmacyContext";
 import { usePharmacy } from "../utils/usePharmacy";
 import VoiceDock from "./VoiceDock";
 import VoiceCartDrawer from "./VoiceCartDrawer";
+import RxScannerModal from "./RxScannerModal";
 import InvoiceModal from "./InvoiceModal";
 import { cn } from "../utils/cn";
 import toast from "react-hot-toast";
@@ -611,6 +612,7 @@ function LayoutShell() {
          ===================================================================== */}
       <VoiceDock />
       <VoiceCartDrawer />
+      <RxScannerModal />
       <InvoiceModal
         bill={lastCompletedBill}
         onClose={() => setLastCompletedBill(null)}

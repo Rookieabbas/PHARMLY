@@ -13,6 +13,7 @@ import {
 import { useNavigate } from "react-router-dom";
 import { usePharmacy } from "../utils/usePharmacy";
 import { TactileButton, EmptyState } from "./ui/TactileUI";
+import SubstituteAlertBanner from "./SubstituteAlertBanner";
 import { cn } from "../utils/cn";
 
 export default function VoiceCartDrawer() {
@@ -88,6 +89,7 @@ export default function VoiceCartDrawer() {
 
             {/* Cart Items */}
             <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
+              <SubstituteAlertBanner />
               {cart.length === 0 ? (
                 <EmptyState
                   icon={ShoppingCart}

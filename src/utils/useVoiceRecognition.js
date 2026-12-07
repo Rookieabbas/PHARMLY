@@ -2,19 +2,15 @@ import { useState, useEffect, useRef, useCallback } from "react";
 
 /**
  * Custom React hook for robust, leak-free Web Speech API recognition.
- * Addresses:
- * - Fresh SpeechRecognition instance on every session start.
- * - Explicit buffer clearance and event listener teardown on stop/abort.
- * - Full cleanup on component unmount.
- * - Loop strictly from event.resultIndex to prevent duplicate accumulation.
- * - Debounces finalized speech processing.
- * - Handles mic permission denied, no-speech, and unsupported browser gracefully.
+ * Includes automatic stop after `silenceTimeoutMs` (default 3500ms) of silence.
  */
 export function useVoiceRecognition({
   onFinalSpeech,
   onInterimSpeech,
+  onAutoStop,
   lang = "en-IN",
   debounceMs = 300,
+  silenceTimeoutMs = 3500,
 } = {}) {
   const [isListening, setIsListening] = useState(false);
   const [interimText, setInterimText] = useState("");
@@ -23,10 +19,11 @@ export function useVoiceRecognition({
 
   const recognitionRef = useRef(null);
   const debounceTimerRef = useRef(null);
+  const silenceTimerRef = useRef(null);
   const onFinalSpeechRef = useRef(onFinalSpeech);
   const onInterimSpeechRef = useRef(onInterimSpeech);
+  const onAutoStopRef = useRef(onAutoStop);
 
-  // Keep callback refs fresh without re-triggering effects
   useEffect(() => {
     onFinalSpeechRef.current = onFinalSpeech;
   }, [onFinalSpeech]);
@@ -35,10 +32,20 @@ export function useVoiceRecognition({
     onInterimSpeechRef.current = onInterimSpeech;
   }, [onInterimSpeech]);
 
-  // Check browser support
+  useEffect(() => {
+    onAutoStopRef.current = onAutoStop;
+  }, [onAutoStop]);
+
   const isSupported =
     typeof window !== "undefined" &&
     Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+
+  const clearSilenceTimer = useCallback(() => {
+    if (silenceTimerRef.current) {
+      clearTimeout(silenceTimerRef.current);
+      silenceTimerRef.current = null;
+    }
+  }, []);
 
   const cleanupSession = useCallback((rec) => {
     if (!rec) return;
@@ -54,6 +61,8 @@ export function useVoiceRecognition({
   }, []);
 
   const stopListening = useCallback(() => {
+    clearSilenceTimer();
+
     if (debounceTimerRef.current) {
       clearTimeout(debounceTimerRef.current);
       debounceTimerRef.current = null;
@@ -66,7 +75,38 @@ export function useVoiceRecognition({
 
     setIsListening(false);
     setInterimText("");
-  }, [cleanupSession]);
+  }, [cleanupSession, clearSilenceTimer]);
+
+  const resetSilenceTimer = useCallback(() => {
+    clearSilenceTimer();
+    if (!silenceTimeoutMs || silenceTimeoutMs <= 0) return;
+
+    silenceTimerRef.current = setTimeout(() => {
+      silenceTimerRef.current = null;
+      const rec = recognitionRef.current;
+      if (rec) {
+        rec.onresult = null;
+        rec.onerror = null;
+        rec.onend = null;
+        rec.onstart = null;
+        try {
+          rec.stop();
+        } catch {
+          try {
+            rec.abort();
+          } catch {
+            // Safe ignore
+          }
+        }
+        recognitionRef.current = null;
+      }
+      setIsListening(false);
+      setInterimText("");
+      if (onAutoStopRef.current) {
+        onAutoStopRef.current();
+      }
+    }, silenceTimeoutMs);
+  }, [clearSilenceTimer, silenceTimeoutMs]);
 
   const startListening = useCallback(() => {
     if (!isSupported) {
@@ -74,7 +114,6 @@ export function useVoiceRecognition({
       return;
     }
 
-    // 1. Teardown any prior instance and clear buffers
     stopListening();
     setError(null);
     setInterimText("");
@@ -94,12 +133,15 @@ export function useVoiceRecognition({
     recognition.onstart = () => {
       setIsListening(true);
       setError(null);
+      resetSilenceTimer();
     };
 
     recognition.onresult = (event) => {
+      // Reset 3.5s silence timer whenever any speech is detected
+      resetSilenceTimer();
+
       let currentInterim = "";
 
-      // Strictly loop from event.resultIndex to prevent re-joining past results
       for (let i = event.resultIndex; i < event.results.length; i++) {
         const result = event.results[i];
         const transcriptChunk = result[0]?.transcript || "";
@@ -110,7 +152,6 @@ export function useVoiceRecognition({
             setFinalText(trimmed);
             setInterimText("");
 
-            // Debounce processing of final result
             if (debounceTimerRef.current) {
               clearTimeout(debounceTimerRef.current);
             }
@@ -134,24 +175,28 @@ export function useVoiceRecognition({
     recognition.onerror = (event) => {
       console.warn("SpeechRecognition error:", event.error);
       if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+        clearSilenceTimer();
         setError("Microphone permission was denied. Please allow microphone access in your browser settings.");
         setIsListening(false);
       } else if (event.error === "no-speech") {
-        // No speech detected in timeframe; keep listening or silence warning
+        // Silence timer handles clean auto-stop after 3.5s
       } else if (event.error === "audio-capture") {
+        clearSilenceTimer();
         setError("No microphone detected. Please check your audio input settings.");
         setIsListening(false);
       } else if (event.error === "network") {
+        clearSilenceTimer();
         setError("Network error in speech recognition service. Please check your internet connection.");
         setIsListening(false);
       } else if (event.error === "aborted") {
-        // Normal stop/abort triggered by user
+        // Normal stop/abort
       } else {
         setError(`Voice recognition notice: ${event.error}`);
       }
     };
 
     recognition.onend = () => {
+      clearSilenceTimer();
       setIsListening(false);
       setInterimText("");
     };
@@ -160,10 +205,11 @@ export function useVoiceRecognition({
       recognition.start();
     } catch (err) {
       console.error("Failed to start speech recognition:", err);
+      clearSilenceTimer();
       setError("Failed to start microphone. Please try again.");
       setIsListening(false);
     }
-  }, [isSupported, lang, debounceMs, stopListening]);
+  }, [isSupported, lang, debounceMs, stopListening, resetSilenceTimer, clearSilenceTimer]);
 
   const toggleListening = useCallback(() => {
     if (isListening) {
@@ -173,7 +219,6 @@ export function useVoiceRecognition({
     }
   }, [isListening, startListening, stopListening]);
 
-  // Clean up on unmount
   useEffect(() => {
     return () => {
       stopListening();
@@ -193,6 +238,6 @@ export function useVoiceRecognition({
       setInterimText("");
       setFinalText("");
       setError(null);
-    }
+    },
   };
 }

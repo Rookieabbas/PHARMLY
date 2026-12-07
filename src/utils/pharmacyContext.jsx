@@ -12,6 +12,8 @@ import { api } from "./api";
 import { getMedicines, invalidateMedicineCache } from "./medicineCache";
 import { useVoiceRecognition } from "./useVoiceRecognition";
 import { parseVoiceCommands } from "./voiceParser";
+import { parseRxQrPayload } from "./rxQrParser";
+import { findSubstituteMedicines } from "./substituteFinder";
 import { PharmacyContext } from "./usePharmacy";
 
 const SALES_STORAGE_KEY = "pharmly_session_sales";
@@ -39,6 +41,11 @@ export function PharmacyProvider({ children }) {
   }, [cart]);
 
   const [allMedicines, setAllMedicines] = useState([]);
+  const allMedicinesRef = useRef(allMedicines);
+  useEffect(() => {
+    allMedicinesRef.current = allMedicines;
+  }, [allMedicines]);
+
   const [medicinesLoading, setMedicinesLoading] = useState(true);
   const [suggestions, setSuggestions] = useState([]);
   const [submittingBill, setSubmittingBill] = useState(false);
@@ -46,12 +53,16 @@ export function PharmacyProvider({ children }) {
   const [voiceFeedback, setVoiceFeedback] = useState(null);
   const [sessionSales, setSessionSales] = useState(loadSessionSales);
 
-  // Live Voice Cart Drawer state
+  // Live Voice Cart Drawer, Rx QR Scanner Modal & Out-of-Stock Substitute Alerts
   const [voiceCartOpen, setVoiceCartOpen] = useState(false);
+  const [rxScannerOpen, setRxScannerOpen] = useState(false);
   const [recentlyAddedIds, setRecentlyAddedIds] = useState([]);
+  const [stockAlerts, setStockAlerts] = useState([]);
 
   const feedbackTimerRef = useRef(null);
   const highlightTimerRef = useRef(null);
+
+  const isOnPos = location.pathname === "/billing" || location.pathname === "/pos";
 
   const pushVoiceFeedback = useCallback((feedback) => {
     if (feedbackTimerRef.current) {
@@ -79,6 +90,7 @@ export function PharmacyProvider({ children }) {
       const meds = await getMedicines(force);
       if (Array.isArray(meds)) {
         setAllMedicines(meds);
+        allMedicinesRef.current = meds;
       }
       return meds || [];
     } catch {
@@ -92,65 +104,106 @@ export function PharmacyProvider({ children }) {
     refreshMedicines(false);
   }, [refreshMedicines]);
 
-  const addMedicineDirect = useCallback((med, qty = 1, options = {}) => {
-    const { silentToast = false } = options;
-    const today = new Date();
-    const expiry = new Date(med.expiryDate);
-
-    if (med.expiryDate && expiry < today) {
-      toast.error(`${med.name} is expired and cannot be sold!`);
-      return false;
-    }
-
-    if ((Number(med.quantity) || 0) <= 0) {
-      toast.error(`${med.name} is out of stock!`);
-      return false;
-    }
-
-    const existingInCart = cartRef.current.find(
-      (item) => item._id === med._id || item.name === med.name
-    );
-    const currentCartQty = existingInCart ? existingInCart.qty : 0;
-
-    if (currentCartQty + qty > med.quantity) {
-      toast.error(`Only ${med.quantity} ${med.name} available in stock`);
-      return false;
-    }
-
-    if (med.quantity < 10) {
-      toast(`Low stock alert: only ${med.quantity} ${med.name} left`, {
-        icon: "⚠️",
-        duration: 3500,
-      });
-    }
-
-    // Update ref synchronously so consecutive multi-item voice adds see updated quantities
-    const nextCart = existingInCart
-      ? cartRef.current.map((item) =>
-          item._id === med._id || item.name === med.name
-            ? { ...item, qty: item.qty + qty }
-            : item
-        )
-      : [
-          ...cartRef.current,
-          {
-            _id: med._id,
-            name: med.name,
-            code: med.code,
-            price: Number(med.price) || 0,
-            qty: qty,
-            stock: Number(med.quantity) || 0,
-          },
-        ];
-
-    cartRef.current = nextCart;
-    setCart(nextCart);
-
-    if (!silentToast) {
-      toast.success(`Added ${med.name} (×${qty})`);
-    }
-    return true;
+  const dismissStockAlert = useCallback((alertId) => {
+    setStockAlerts((prev) => prev.filter((a) => a.id !== alertId));
   }, []);
+
+  const recordStockShortage = useCallback(
+    (med, requestedQty, reason) => {
+      const substitutes = findSubstituteMedicines(med, allMedicinesRef.current, 3);
+      const alertObj = {
+        id: `${med._id || med.name}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        medicine: med,
+        requestedQty,
+        availableQty: Number(med.quantity) || 0,
+        reason,
+        substitutes,
+      };
+      setStockAlerts((prev) => {
+        const withoutSame = prev.filter((a) => a.medicine._id !== med._id);
+        return [alertObj, ...withoutSame].slice(0, 4);
+      });
+      if (!isOnPos) {
+        setVoiceCartOpen(true);
+      }
+    },
+    [isOnPos]
+  );
+
+  const addMedicineDirect = useCallback(
+    (med, qty = 1, options = {}) => {
+      const { silentToast = false } = options;
+      const today = new Date();
+      const expiry = new Date(med.expiryDate);
+
+      if (med.expiryDate && expiry < today) {
+        toast.error(`${med.name} is expired and cannot be sold!`);
+        return false;
+      }
+
+      if ((Number(med.quantity) || 0) <= 0) {
+        toast.error(`${med.name} is out of stock!`);
+        recordStockShortage(med, qty, "out_of_stock");
+        return false;
+      }
+
+      const existingInCart = cartRef.current.find(
+        (item) => item._id === med._id || item.name === med.name
+      );
+      const currentCartQty = existingInCart ? existingInCart.qty : 0;
+
+      if (currentCartQty + qty > med.quantity) {
+        toast.error(`Only ${med.quantity} ${med.name} available in stock`);
+        recordStockShortage(med, qty, "insufficient_stock");
+        return false;
+      }
+
+      if (med.quantity < 10) {
+        toast(`Low stock alert: only ${med.quantity} ${med.name} left`, {
+          icon: "⚠️",
+          duration: 3500,
+        });
+      }
+
+      const nextCart = existingInCart
+        ? cartRef.current.map((item) =>
+            item._id === med._id || item.name === med.name
+              ? { ...item, qty: item.qty + qty }
+              : item
+          )
+        : [
+            ...cartRef.current,
+            {
+              _id: med._id,
+              name: med.name,
+              code: med.code,
+              price: Number(med.price) || 0,
+              qty: qty,
+              stock: Number(med.quantity) || 0,
+            },
+          ];
+
+      cartRef.current = nextCart;
+      setCart(nextCart);
+
+      if (!silentToast) {
+        toast.success(`Added ${med.name} (×${qty})`);
+      }
+      return true;
+    },
+    [recordStockShortage]
+  );
+
+  const addSubstituteFromAlert = useCallback(
+    (alertId, substituteMed, qty = 1) => {
+      const ok = addMedicineDirect(substituteMed, qty);
+      if (ok) {
+        markRecentlyAdded([substituteMed._id]);
+        dismissStockAlert(alertId);
+      }
+    },
+    [addMedicineDirect, dismissStockAlert, markRecentlyAdded]
+  );
 
   const updateCartQty = useCallback((itemId, nextQty) => {
     setCart((prevCart) => {
@@ -180,6 +233,7 @@ export function PharmacyProvider({ children }) {
   const clearCart = useCallback(() => {
     cartRef.current = [];
     setCart([]);
+    setStockAlerts([]);
     toast.success("Cart cleared");
   }, []);
 
@@ -217,6 +271,7 @@ export function PharmacyProvider({ children }) {
 
       cartRef.current = [];
       setCart([]);
+      setStockAlerts([]);
       setVoiceCartOpen(false);
       setLastCompletedBill(invoiceRecord);
 
@@ -283,10 +338,7 @@ export function PharmacyProvider({ children }) {
                     const ok = addMedicineDirect(med, qty);
                     if (ok) {
                       markRecentlyAdded([med._id]);
-                      if (
-                        location.pathname !== "/billing" &&
-                        location.pathname !== "/pos"
-                      ) {
+                      if (!isOnPos) {
                         setVoiceCartOpen(true);
                       }
                     }
@@ -305,7 +357,65 @@ export function PharmacyProvider({ children }) {
         { duration: 6000 }
       );
     },
-    [addMedicineDirect, location.pathname, markRecentlyAdded]
+    [addMedicineDirect, isOnPos, markRecentlyAdded]
+  );
+
+  // Process scanned Rx QR payload and auto-populate POS cart
+  const processRxQrText = useCallback(
+    (rawText) => {
+      const { meta, matchedEntries, unmatchedLabels } = parseRxQrPayload(
+        rawText,
+        allMedicinesRef.current
+      );
+
+      if (matchedEntries.length === 0 && unmatchedLabels.length === 0) {
+        toast.error("QR code did not contain recognizable prescription items.");
+        return { addedCount: 0, unmatchedCount: 0 };
+      }
+
+      const addedNames = [];
+      const addedIds = [];
+
+      for (const entry of matchedEntries) {
+        const ok = addMedicineDirect(entry.medicine, entry.qty, {
+          silentToast: true,
+        });
+        if (ok) {
+          addedNames.push(`${entry.medicine.name} ×${entry.qty}`);
+          addedIds.push(entry.medicine._id);
+        }
+      }
+
+      if (addedNames.length > 0) {
+        const prefix = meta?.rxId ? `Rx ${meta.rxId}: ` : "Rx Scanned: ";
+        toast.success(`${prefix}Added ${addedNames.join(", ")}`, {
+          duration: 4500,
+        });
+        markRecentlyAdded(addedIds);
+        if (!isOnPos) {
+          setVoiceCartOpen(true);
+        }
+      }
+
+      if (unmatchedLabels.length > 0) {
+        const firstUnmatched = unmatchedLabels[0];
+        if (firstUnmatched.suggestions?.length > 0) {
+          showClosestMatchToast(
+            firstUnmatched.label,
+            firstUnmatched.suggestions,
+            firstUnmatched.qty
+          );
+        } else {
+          toast.error(`Not found in catalog: ${unmatchedLabels.map((u) => u.label).join(", ")}`);
+        }
+      }
+
+      return {
+        addedCount: addedNames.length,
+        unmatchedCount: unmatchedLabels.length,
+      };
+    },
+    [addMedicineDirect, isOnPos, markRecentlyAdded, showClosestMatchToast]
   );
 
   const stopListeningRef = useRef(() => {});
@@ -360,7 +470,7 @@ export function PharmacyProvider({ children }) {
           toast("Microphone turned off", { icon: "🎙️" });
           pushVoiceFeedback({
             type: "info",
-            text: "Microphone stopped",
+            text: "Stopped listening",
             heard: speechText,
           });
           continue;
@@ -446,7 +556,6 @@ export function PharmacyProvider({ children }) {
             continue;
           }
 
-          // Default command: ADD
           const qty = parsed.quantity || 1;
           const added = addMedicineDirect(med, qty, {
             silentToast: actions.length > 1,
@@ -454,9 +563,14 @@ export function PharmacyProvider({ children }) {
           if (added) {
             addedItemsSummary.push(`${med.name} ×${qty}`);
             addedIds.push(med._id);
+          } else {
+            pushVoiceFeedback({
+              type: "warning",
+              text: `${med.name} unavailable — see alternatives`,
+              heard: speechText,
+            });
           }
         } else {
-          // No confident match for this clause
           if (parsed.suggestions && parsed.suggestions.length > 0) {
             showClosestMatchToast(
               parsed.query || parsed.rawText,
@@ -481,7 +595,6 @@ export function PharmacyProvider({ children }) {
 
       setSuggestions(allSuggestions);
 
-      // Auto-show Live Voice Cart Drawer or summary after adding 1+ items
       if (addedItemsSummary.length > 0) {
         if (actions.length > 1) {
           toast.success(`Added ${addedItemsSummary.join(", ")}`, { duration: 4000 });
@@ -493,8 +606,7 @@ export function PharmacyProvider({ children }) {
         });
         markRecentlyAdded(addedIds);
 
-        // Slide open Live Voice Cart Drawer if not already looking at POS
-        if (location.pathname !== "/billing" && location.pathname !== "/pos") {
+        if (!isOnPos) {
           setVoiceCartOpen(true);
         }
       }
@@ -507,10 +619,17 @@ export function PharmacyProvider({ children }) {
       navigate,
       pushVoiceFeedback,
       markRecentlyAdded,
-      location.pathname,
+      isOnPos,
       showClosestMatchToast,
     ]
   );
+
+  const handleAutoStop = useCallback(() => {
+    pushVoiceFeedback({
+      type: "info",
+      text: "Stopped listening",
+    });
+  }, [pushVoiceFeedback]);
 
   const {
     isListening,
@@ -523,8 +642,10 @@ export function PharmacyProvider({ children }) {
     toggleListening,
   } = useVoiceRecognition({
     onFinalSpeech: handleFinalSpeech,
+    onAutoStop: handleAutoStop,
     lang: "en-IN",
     debounceMs: 300,
+    silenceTimeoutMs: 3500,
   });
 
   useEffect(() => {
@@ -553,7 +674,13 @@ export function PharmacyProvider({ children }) {
         setSuggestions,
         voiceCartOpen,
         setVoiceCartOpen,
+        rxScannerOpen,
+        setRxScannerOpen,
+        processRxQrText,
         recentlyAddedIds,
+        stockAlerts,
+        dismissStockAlert,
+        addSubstituteFromAlert,
         // Voice state & controls
         isListening,
         isSupported,

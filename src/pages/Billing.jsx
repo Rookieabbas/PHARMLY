@@ -13,9 +13,11 @@ import {
   Package,
   ArrowDown,
   X,
+  QrCode,
 } from "lucide-react";
 import { api } from "../utils/api";
 import { usePharmacy } from "../utils/usePharmacy";
+import SubstituteAlertBanner from "../components/SubstituteAlertBanner";
 import {
   TactileButton,
   TactileCard,
@@ -41,6 +43,7 @@ function Billing() {
     suggestions,
     setSuggestions,
     recentlyAddedIds,
+    setRxScannerOpen,
     isListening,
     toggleListening,
   } = usePharmacy();
@@ -100,7 +103,7 @@ function Billing() {
     }
     const qty = Number(med.quantity) || 0;
     if (qty <= 0) {
-      return { label: "Out of stock", variant: "rose", disabled: true };
+      return { label: "Out of stock", variant: "rose", disabled: false, outOfStock: true };
     }
     if (qty < 10) {
       return { label: `Low (${qty})`, variant: "amber", disabled: false };
@@ -126,6 +129,14 @@ function Billing() {
         </div>
 
         <div className="flex items-center gap-2">
+          <TactileButton
+            variant="secondary"
+            size="md"
+            icon={QrCode}
+            onClick={() => setRxScannerOpen(true)}
+          >
+            Scan Rx QR
+          </TactileButton>
           <TactileButton
             variant={isListening ? "dock" : "secondary"}
             size="md"
@@ -303,7 +314,9 @@ function Billing() {
                       <div className="flex items-center justify-between w-full pt-1">
                         <StatusPill variant={status.variant}>{status.label}</StatusPill>
                         <span className="text-[11px] font-semibold text-[var(--accent-primary)] flex items-center gap-1 tabular-nums">
-                          {inCart ? (
+                          {status.outOfStock ? (
+                            <span className="text-amber-700 dark:text-amber-400">Find substitute</span>
+                          ) : inCart ? (
                             <>In cart: {inCart.qty}</>
                           ) : (
                             <>
@@ -351,7 +364,8 @@ function Billing() {
               )}
             </div>
 
-            <div className="p-4 max-h-[380px] overflow-y-auto space-y-2.5">
+            <div className="p-4 max-h-[420px] overflow-y-auto space-y-2.5">
+              <SubstituteAlertBanner />
               {cart.length === 0 ? (
                 <EmptyState
                   icon={ShoppingCart}
