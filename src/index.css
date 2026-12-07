@@ -1,90 +1,155 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @layer base {
   :root {
-    /* Notion Light Mode Palette */
-    --notion-bg: #FFFFFF;
-    --notion-surface: #F7F7F5;
-    --notion-surface-hover: #EFEFED;
-    --notion-sidebar: #F7F7F5;
-    --notion-text: #37352F;
-    --notion-text-muted: #787774;
-    --notion-text-light: #9B9A97;
-    --notion-border: #E9E9E7;
-    --notion-border-subtle: #F1F1EF;
-    --notion-hover: rgba(55, 53, 47, 0.04);
-    --notion-hover-darker: rgba(55, 53, 47, 0.08);
-    --notion-active: rgba(55, 53, 47, 0.08);
-    --notion-blue: #2383E2;
-    --notion-blue-hover: #1A73E8;
-    --notion-blue-subtle: #EDF5FD;
-    --notion-blue-border: #BCD8F5;
+    /* Modern Apothecary — Light Mode (Default) */
+    --bg-canvas: #F4F1EA;
+    --bg-surface: #FFFDF9;
+    --bg-subtle: #ECE7DC;
+    --bg-hover: #E5DFD2;
+    --border-default: #E5DFD3;
+    --border-subtle: #EFEAE0;
 
-    /* Notion Soft Pastel Tag Pills */
-    --tag-green-bg: #DBEDDB;
-    --tag-green-text: #1C3829;
-    --tag-yellow-bg: #FDECC8;
-    --tag-yellow-text: #402C1B;
-    --tag-red-bg: #FFE2DD;
-    --tag-red-text: #5D1715;
-    --tag-gray-bg: #E3E2E0;
-    --tag-gray-text: #32302C;
-    --tag-blue-bg: #D3E5EF;
-    --tag-blue-text: #183347;
+    --text-primary: #18181B;
+    --text-secondary: #57534E;
+    --text-muted: #78716C;
 
-    --notion-shadow-popover: rgba(15, 15, 15, 0.05) 0px 0px 0px 1px, rgba(15, 15, 15, 0.1) 0px 3px 6px, rgba(15, 15, 15, 0.15) 0px 9px 24px;
-    --notion-radius: 4px;
-    --notion-radius-md: 6px;
+    /* Brand Primary: Deep Forest Pine & Botanical Sage */
+    --accent-primary: #153B2E;
+    --accent-primary-hover: #0F2B21;
+    --accent-primary-soft: #E5EFEA;
+    --accent-sage: #2D7A5E;
+    --accent-sage-soft: #E8F4EE;
+
+    /* High-Contrast Voice Dock: Burnt Terracotta / Vermilion */
+    --accent-dock: #D9542F;
+    --accent-dock-hover: #C24523;
+
+    --shadow-card: 0 1px 2px 0 rgba(24, 24, 27, 0.04), 0 4px 16px -4px rgba(21, 59, 46, 0.06);
+    --shadow-elevated: 0 14px 34px -8px rgba(24, 24, 27, 0.14), 0 2px 6px -1px rgba(24, 24, 27, 0.05);
+    --shadow-dock: 0 20px 44px -8px rgba(217, 84, 47, 0.42), 0 8px 20px -4px rgba(24, 24, 27, 0.22);
+
+    /* Compatibility bridges */
+    --notion-bg: var(--bg-surface);
+    --notion-surface: var(--bg-subtle);
+    --notion-surface-hover: var(--bg-hover);
+    --notion-sidebar: var(--bg-surface);
+    --notion-text: var(--text-primary);
+    --notion-text-muted: var(--text-muted);
+    --notion-text-light: #A8A29E;
+    --notion-border: var(--border-default);
+    --notion-border-subtle: var(--border-subtle);
+    --notion-hover: rgba(21, 59, 46, 0.05);
+    --notion-hover-darker: rgba(21, 59, 46, 0.09);
+    --notion-active: var(--accent-primary-soft);
+    --notion-blue: var(--accent-primary);
+    --notion-blue-hover: var(--accent-primary-hover);
+    --notion-blue-subtle: var(--accent-primary-soft);
+    --notion-blue-border: #B8D4C7;
+
+    --tag-green-bg: #E8F4EE;
+    --tag-green-text: #153B2E;
+    --tag-yellow-bg: #FEF3C7;
+    --tag-yellow-text: #92400E;
+    --tag-red-bg: #FEE2E2;
+    --tag-red-text: #991B1B;
+    --tag-gray-bg: #ECE7DC;
+    --tag-gray-text: #44403C;
+    --tag-blue-bg: #E5EFEA;
+    --tag-blue-text: #153B2E;
+
+    --notion-shadow-popover: var(--shadow-elevated);
   }
 
   .dark {
-    /* Notion Dark Mode Palette */
-    --notion-bg: #191919;
-    --notion-surface: #202020;
-    --notion-surface-hover: #262626;
-    --notion-sidebar: #202020;
-    --notion-text: #EBEBEA;
-    --notion-text-muted: #9B9A97;
-    --notion-text-light: #6E6D6A;
-    --notion-border: #2F2F2F;
-    --notion-border-subtle: #252525;
-    --notion-hover: rgba(255, 255, 255, 0.055);
-    --notion-hover-darker: rgba(255, 255, 255, 0.09);
-    --notion-active: rgba(255, 255, 255, 0.09);
-    --notion-blue: #2383E2;
-    --notion-blue-hover: #3590E8;
-    --notion-blue-subtle: rgba(35, 131, 226, 0.16);
-    --notion-blue-border: rgba(35, 131, 226, 0.35);
+    /* Modern Apothecary — Dark Mode */
+    --bg-canvas: #121110;
+    --bg-surface: #1C1A18;
+    --bg-subtle: #25221F;
+    --bg-hover: #2E2A26;
+    --border-default: rgba(255, 250, 240, 0.08);
+    --border-subtle: rgba(255, 250, 240, 0.05);
 
-    /* Dark mode Tag Pills */
-    --tag-green-bg: rgba(46, 125, 50, 0.22);
-    --tag-green-text: #81c784;
-    --tag-yellow-bg: rgba(239, 108, 0, 0.22);
-    --tag-yellow-text: #ffb74d;
-    --tag-red-bg: rgba(198, 40, 40, 0.22);
-    --tag-red-text: #e57373;
-    --tag-gray-bg: rgba(255, 255, 255, 0.09);
-    --tag-gray-text: #d0cfcd;
-    --tag-blue-bg: rgba(35, 131, 226, 0.22);
-    --tag-blue-text: #90caf9;
+    --text-primary: #FAF7F2;
+    --text-secondary: #D6D0C4;
+    --text-muted: #9C9589;
 
-    --notion-shadow-popover: rgba(0, 0, 0, 0.4) 0px 0px 0px 1px, rgba(0, 0, 0, 0.5) 0px 8px 24px;
+    /* Brand Primary: Soft Sage */
+    --accent-primary: #4EA885;
+    --accent-primary-hover: #5EBA96;
+    --accent-primary-soft: rgba(78, 168, 133, 0.16);
+    --accent-sage: #4EA885;
+    --accent-sage-soft: rgba(78, 168, 133, 0.15);
+
+    /* High-Contrast Voice Dock: Vibrant Vermilion */
+    --accent-dock: #F0643B;
+    --accent-dock-hover: #F57752;
+
+    --shadow-card: 0 1px 2px 0 rgba(0, 0, 0, 0.38), 0 6px 20px -4px rgba(0, 0, 0, 0.45);
+    --shadow-elevated: 0 18px 38px -8px rgba(0, 0, 0, 0.68), 0 0 0 1px rgba(255, 250, 240, 0.07);
+    --shadow-dock: 0 20px 44px -8px rgba(240, 100, 59, 0.45), 0 8px 20px -4px rgba(0, 0, 0, 0.65);
+
+    --notion-bg: var(--bg-surface);
+    --notion-surface: var(--bg-subtle);
+    --notion-surface-hover: var(--bg-hover);
+    --notion-sidebar: var(--bg-surface);
+    --notion-text: var(--text-primary);
+    --notion-text-muted: var(--text-muted);
+    --notion-text-light: #78716C;
+    --notion-border: var(--border-default);
+    --notion-border-subtle: var(--border-subtle);
+    --notion-hover: rgba(255, 250, 240, 0.05);
+    --notion-hover-darker: rgba(255, 250, 240, 0.09);
+    --notion-active: var(--accent-primary-soft);
+    --notion-blue: var(--accent-primary);
+    --notion-blue-hover: var(--accent-primary-hover);
+    --notion-blue-subtle: var(--accent-primary-soft);
+    --notion-blue-border: rgba(78, 168, 133, 0.35);
+
+    --tag-green-bg: rgba(78, 168, 133, 0.18);
+    --tag-green-text: #86EFAC;
+    --tag-yellow-bg: rgba(245, 158, 11, 0.18);
+    --tag-yellow-text: #FCD34D;
+    --tag-red-bg: rgba(244, 63, 94, 0.18);
+    --tag-red-text: #FDA4AF;
+    --tag-gray-bg: rgba(255, 250, 240, 0.08);
+    --tag-gray-text: #D6D0C4;
+    --tag-blue-bg: rgba(78, 168, 133, 0.18);
+    --tag-blue-text: #A7F3D0;
+
+    --notion-shadow-popover: var(--shadow-elevated);
   }
 
-  body {
-    background-color: var(--notion-bg);
-    color: var(--notion-text);
-    font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+  html, body {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: "Plus Jakarta Sans", "Inter", ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     font-size: 14px;
     line-height: 1.5;
-    letter-spacing: -0.005em;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-    transition: background-color 150ms ease, color 150ms ease;
+    transition: background-color 200ms ease, color 200ms ease;
+    overflow-x: hidden;
   }
 }
 
-/* Notion subtle custom scrollbar */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.card-tactile {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  box-shadow: var(--shadow-card);
+}
+
+.dock-elevated {
+  box-shadow: var(--shadow-dock);
+}
+
+/* Custom scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -95,10 +160,35 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: var(--notion-border);
-  border-radius: 3px;
+  background: rgba(120, 113, 108, 0.32);
+  border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--notion-text-muted);
+  background: rgba(120, 113, 108, 0.52);
+}
+
+/* Clean invoice printing */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  #printable-invoice,
+  #printable-invoice * {
+    visibility: visible;
+  }
+  #printable-invoice {
+    position: fixed;
+    left: 0;
+    top: 0;
+    width: 100%;
+    background: #ffffff !important;
+    color: #18181B !important;
+    box-shadow: none !important;
+    border: none !important;
+    padding: 24px !important;
+  }
+  .no-print {
+    display: none !important;
+  }
 }

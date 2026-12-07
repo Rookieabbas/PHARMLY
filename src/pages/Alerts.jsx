@@ -1,58 +1,92 @@
-import { useState, useEffect } from "react";
-import { AlertTriangle, AlertOctagon, Trash2, Loader2, CheckCircle2 } from "lucide-react";
+import { useState, useEffect, useMemo } from "react";
+import { motion as Motion } from "framer-motion";
+import {
+  AlertTriangle,
+  AlertOctagon,
+  Clock,
+  Trash2,
+  CheckCircle2,
+  PackagePlus,
+  RefreshCw,
+} from "lucide-react";
 import { api } from "../utils/api";
 import { invalidateMedicineCache } from "../utils/medicineCache";
-import { NotionButton } from "../components/ui/NotionButton";
-import { NotionTag } from "../components/ui/NotionTag";
+import { usePharmacy } from "../utils/usePharmacy";
+import {
+  TactileButton,
+  TactileCard,
+  StatusPill,
+  EmptyState,
+} from "../components/ui/TactileUI";
 import toast from "react-hot-toast";
 
 function Alerts() {
+  const { refreshMedicines } = usePharmacy();
   const [expired, setExpired] = useState([]);
   const [lowStock, setLowStock] = useState([]);
+  const [allMedicines, setAllMedicines] = useState([]);
   const [loading, setLoading] = useState(true);
   const [deletingId, setDeletingId] = useState(null);
+  const [restockingId, setRestockingId] = useState(null);
+
+  const fetchAllAlerts = async () => {
+    try {
+      setLoading(true);
+      const [expData, lowData, medData] = await Promise.all([
+        api.get("/expired-medicines"),
+        api.get("/low-stock"),
+        api.get("/medicines"),
+      ]);
+      setExpired(Array.isArray(expData) ? expData : []);
+      setLowStock(Array.isArray(lowData) ? lowData : []);
+      setAllMedicines(Array.isArray(medData) ? medData : []);
+    } catch (error) {
+      console.error("Error fetching alerts:", error);
+      toast.error("Failed to load inventory alerts");
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
     fetchAllAlerts();
   }, []);
 
-  const fetchAllAlerts = async () => {
-    setLoading(true);
-    await Promise.all([fetchExpired(), fetchLowStock()]);
-    setLoading(false);
-  };
+  const expiringSoon = useMemo(() => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
 
-  const fetchExpired = async () => {
-    try {
-      const data = await api.get("/expired-medicines");
-      setExpired(Array.isArray(data) ? data : []);
-    } catch (error) {
-      console.error("Error fetching expired medicines", error);
-      toast.error("Failed to load expired medicines");
-    }
-  };
+    return allMedicines
+      .filter((med) => {
+        if (!med.expiryDate) return false;
+        const exp = new Date(med.expiryDate);
+        const diffDays = Math.ceil((exp.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+        return diffDays > 0 && diffDays <= 30;
+      })
+      .map((med) => {
+        const exp = new Date(med.expiryDate);
+        const diffDays = Math.ceil((exp.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+        return { ...med, daysLeft: diffDays };
+      })
+      .sort((a, b) => a.daysLeft - b.daysLeft);
+  }, [allMedicines]);
 
-  const fetchLowStock = async () => {
-    try {
-      const data = await api.get("/low-stock");
-      setLowStock(Array.isArray(data) ? data : []);
-    } catch (error) {
-      console.error("Error fetching low stock medicines", error);
-      toast.error("Failed to load low stock medicines");
-    }
-  };
-
-  const removeExpiredMedicine = async (id) => {
-    if (!window.confirm("Are you sure you want to remove this expired medicine from the system?")) {
+  const removeExpiredMedicine = async (med) => {
+    if (
+      !window.confirm(
+        `Are you sure you want to dispose and remove "${med.name}" from inventory?`
+      )
+    ) {
       return;
     }
 
     try {
-      setDeletingId(id);
-      await api.delete(`/medicine/${id}`);
-      toast.success("Expired medicine removed");
+      setDeletingId(med._id);
+      await api.delete(`/medicine/${med._id}`);
+      toast.success(`${med.name} disposed and removed`);
       invalidateMedicineCache();
-      await fetchExpired(); // Refresh the list
+      refreshMedicines(true);
+      await fetchAllAlerts();
     } catch (error) {
       console.error("Error deleting medicine:", error);
       toast.error(error.message || "Failed to delete medicine.");
@@ -61,174 +95,273 @@ function Alerts() {
     }
   };
 
+  const quickRestock = async (med, addUnits = 25) => {
+    try {
+      setRestockingId(med._id);
+      const nextQty = (Number(med.quantity) || 0) + addUnits;
+      await api.put(`/medicine/${med._id}`, { quantity: nextQty });
+      toast.success(`Restocked ${med.name} (+${addUnits} → ${nextQty} units)`);
+      invalidateMedicineCache();
+      refreshMedicines(true);
+      await fetchAllAlerts();
+    } catch (error) {
+      console.error("Error restocking medicine:", error);
+      toast.error(error.message || "Failed to restock medicine.");
+    } finally {
+      setRestockingId(null);
+    }
+  };
+
   return (
-    <div className="space-y-6 max-w-5xl w-full">
-      {/* Page Header (Notion standard) */}
-      <div className="pb-3 border-b border-[var(--notion-border)]">
-        <div className="text-2xl sm:text-3xl mb-1.5 select-none">🔔</div>
-        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--notion-text)]">
-          System Alerts
-        </h1>
-        <p className="text-xs sm:text-sm text-[var(--notion-text-muted)] mt-1">
-          Review batches requiring disposal or inventory items nearing depletion.
-        </p>
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[var(--text-primary)]">
+            Alerts &amp; Expiries
+          </h1>
+          <p className="text-xs sm:text-sm text-[var(--text-muted)] mt-1">
+            Severity-grouped batches requiring immediate disposal, expiry review, or restock.
+          </p>
+        </div>
+
+        <TactileButton
+          variant="secondary"
+          size="md"
+          icon={RefreshCw}
+          onClick={fetchAllAlerts}
+        >
+          Refresh Alerts
+        </TactileButton>
+      </div>
+
+      {/* Severity Overview Pills */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <TactileCard className="p-4 flex items-center justify-between border-rose-200/80 dark:border-rose-500/25 bg-rose-50/40 dark:bg-rose-950/15">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-rose-100 dark:bg-rose-500/20 text-rose-600 dark:text-rose-400 flex items-center justify-center">
+              <AlertOctagon size={18} />
+            </div>
+            <div>
+              <p className="text-xs font-bold text-[var(--text-primary)]">Critical / Expired</p>
+              <p className="text-[11px] text-[var(--text-muted)]">Dispose immediately</p>
+            </div>
+          </div>
+          <span className="text-2xl font-extrabold text-rose-600 dark:text-rose-400 tabular-nums">
+            {expired.length}
+          </span>
+        </TactileCard>
+
+        <TactileCard className="p-4 flex items-center justify-between border-amber-200/80 dark:border-amber-500/25 bg-amber-50/40 dark:bg-amber-950/15">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-amber-100 dark:bg-amber-500/20 text-amber-700 dark:text-amber-400 flex items-center justify-center">
+              <Clock size={18} />
+            </div>
+            <div>
+              <p className="text-xs font-bold text-[var(--text-primary)]">Expiring Soon</p>
+              <p className="text-[11px] text-[var(--text-muted)]">Within next 30 days</p>
+            </div>
+          </div>
+          <span className="text-2xl font-extrabold text-amber-700 dark:text-amber-400 tabular-nums">
+            {expiringSoon.length}
+          </span>
+        </TactileCard>
+
+        <TactileCard className="p-4 flex items-center justify-between border-orange-200/80 dark:border-orange-500/25 bg-orange-50/40 dark:bg-orange-950/15">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-orange-100 dark:bg-orange-500/20 text-orange-600 dark:text-orange-400 flex items-center justify-center">
+              <AlertTriangle size={18} />
+            </div>
+            <div>
+              <p className="text-xs font-bold text-[var(--text-primary)]">Low Stock</p>
+              <p className="text-[11px] text-[var(--text-muted)]">Under 10 units</p>
+            </div>
+          </div>
+          <span className="text-2xl font-extrabold text-orange-600 dark:text-orange-400 tabular-nums">
+            {lowStock.length}
+          </span>
+        </TactileCard>
       </div>
 
       {loading ? (
-        <div className="flex flex-col items-center justify-center py-20 text-[var(--notion-text-muted)] gap-2">
-          <div className="w-5 h-5 border-2 border-[var(--notion-border)] border-t-[var(--notion-blue)] rounded-full animate-spin"></div>
-          <span className="text-xs">Checking inventory alerts...</span>
+        <div className="space-y-4">
+          {[1, 2, 3].map((i) => (
+            <div
+              key={i}
+              className="h-32 rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-default)] animate-pulse"
+            />
+          ))}
         </div>
       ) : (
-        <div className="space-y-6 sm:space-y-8 w-full">
-          {/* Section 1: Expired Medicines Database */}
-          <div className="space-y-2 w-full">
-            <div className="flex flex-col xs:flex-row xs:items-center justify-between gap-1">
-              <div className="flex items-center gap-2">
-                <AlertOctagon size={16} className="text-[#EB5757] shrink-0" />
-                <h2 className="text-sm font-semibold text-[var(--notion-text)]">
-                  Expired Medicines
-                </h2>
-                <NotionTag variant={expired.length > 0 ? "red" : "gray"}>
-                  {expired.length} {expired.length === 1 ? "item" : "items"}
-                </NotionTag>
+        <div className="space-y-6">
+          {/* 1. CRITICAL / EXPIRED */}
+          <section className="space-y-3">
+            <div className="flex items-center gap-2">
+              <AlertOctagon size={17} className="text-rose-500" />
+              <h2 className="text-sm font-bold text-[var(--text-primary)]">
+                Critical / Expired Batches
+              </h2>
+              <StatusPill variant={expired.length > 0 ? "rose" : "stone"}>
+                {expired.length} {expired.length === 1 ? "item" : "items"}
+              </StatusPill>
+            </div>
+
+            {expired.length === 0 ? (
+              <TactileCard>
+                <EmptyState
+                  icon={CheckCircle2}
+                  title="No expired medicines"
+                  description="All stocked batches are within valid shelf-life dates."
+                  className="py-8"
+                />
+              </TactileCard>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {expired.map((med) => (
+                  <Motion.div
+                    key={med._id}
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className="p-4 rounded-2xl bg-rose-50/70 dark:bg-rose-950/25 border border-rose-200/80 dark:border-rose-800/40 flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <p className="text-sm font-bold text-[var(--text-primary)] truncate">
+                          {med.name}
+                        </p>
+                        <StatusPill variant="rose">Expired</StatusPill>
+                      </div>
+                      <p className="text-xs text-rose-700 dark:text-rose-300 mt-1 tabular-nums">
+                        Expired:{" "}
+                        {med.expiryDate ? String(med.expiryDate).split("T")[0] : "—"} •{" "}
+                        {med.quantity} units remaining
+                      </p>
+                    </div>
+
+                    <TactileButton
+                      size="sm"
+                      variant="danger"
+                      loading={deletingId === med._id}
+                      icon={Trash2}
+                      onClick={() => removeExpiredMedicine(med)}
+                      className="shrink-0"
+                    >
+                      Dispose
+                    </TactileButton>
+                  </Motion.div>
+                ))}
               </div>
-              <span className="text-[11px] text-[var(--notion-text-muted)]">Action required: Dispose & remove</span>
+            )}
+          </section>
+
+          {/* 2. EXPIRING SOON */}
+          <section className="space-y-3">
+            <div className="flex items-center gap-2">
+              <Clock size={17} className="text-amber-600" />
+              <h2 className="text-sm font-bold text-[var(--text-primary)]">
+                Expiring Soon (Next 30 Days)
+              </h2>
+              <StatusPill variant={expiringSoon.length > 0 ? "amber" : "stone"}>
+                {expiringSoon.length} {expiringSoon.length === 1 ? "item" : "items"}
+              </StatusPill>
             </div>
 
-            <div className="border border-[var(--notion-border)] rounded bg-[var(--notion-bg)] overflow-hidden w-full">
-              {expired.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-12 text-center text-[var(--notion-text-muted)] px-4">
-                  <CheckCircle2 size={24} className="text-emerald-500 mb-2 opacity-80" />
-                  <p className="text-sm font-medium text-[var(--notion-text)]">No expired medicines</p>
-                  <p className="text-xs text-[var(--notion-text-muted)] mt-0.5">
-                    All stocked items are within valid shelf-life dates.
-                  </p>
-                </div>
-              ) : (
-                <div className="overflow-x-auto w-full">
-                  <table className="w-full min-w-[500px] text-left border-collapse text-xs">
-                    <thead>
-                      <tr className="bg-[var(--notion-surface)] border-b border-[var(--notion-border)] text-[var(--notion-text-muted)] font-medium">
-                        <th className="px-4 py-2 border-r border-[var(--notion-border)] w-[45%]">
-                          <span className="flex items-center gap-1 font-normal">
-                            <span className="text-[11px] opacity-70">Aa</span> Medicine Name
-                          </span>
-                        </th>
-                        <th className="px-4 py-2 border-r border-[var(--notion-border)] w-[25%]">
-                          <span className="font-normal">Expiry Date</span>
-                        </th>
-                        <th className="px-4 py-2 border-r border-[var(--notion-border)] w-[15%]">
-                          <span className="font-normal">Status</span>
-                        </th>
-                        <th className="px-4 py-2 text-right w-[15%]">
-                          <span className="font-normal">Action</span>
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[var(--notion-border)]">
-                      {expired.map((med) => (
-                        <tr
-                          key={med._id}
-                          className="hover:bg-[var(--notion-hover)] transition-colors duration-100 group"
-                        >
-                          <td className="px-4 py-2.5 border-r border-[var(--notion-border)] font-medium text-[var(--notion-text)]">
-                            {med.name}
-                          </td>
-                          <td className="px-4 py-2.5 border-r border-[var(--notion-border)] font-mono text-[var(--notion-text-muted)]">
-                            {med.expiryDate ? String(med.expiryDate).split("T")[0] : "—"}
-                          </td>
-                          <td className="px-4 py-2.5 border-r border-[var(--notion-border)]">
-                            <NotionTag variant="red">Expired</NotionTag>
-                          </td>
-                          <td className="px-4 py-2.5 text-right">
-                            <NotionButton
-                              size="sm"
-                              variant="danger"
-                              disabled={deletingId === med._id}
-                              icon={deletingId === med._id ? Loader2 : Trash2}
-                              onClick={() => removeExpiredMedicine(med._id)}
-                              className="min-h-[36px]"
-                            >
-                              Remove
-                            </NotionButton>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Section 2: Low Stock Warnings Database */}
-          <div className="space-y-2 w-full">
-            <div className="flex flex-col xs:flex-row xs:items-center justify-between gap-1">
-              <div className="flex items-center gap-2">
-                <AlertTriangle size={16} className="text-[#E29A23] shrink-0" />
-                <h2 className="text-sm font-semibold text-[var(--notion-text)]">
-                  Low Stock Warnings
-                </h2>
-                <NotionTag variant={lowStock.length > 0 ? "yellow" : "gray"}>
-                  {lowStock.length} {lowStock.length === 1 ? "item" : "items"}
-                </NotionTag>
+            {expiringSoon.length === 0 ? (
+              <TactileCard>
+                <EmptyState
+                  icon={CheckCircle2}
+                  title="No batches expiring within 30 days"
+                  description="Upcoming inventory shelf life looks healthy."
+                  className="py-8"
+                />
+              </TactileCard>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {expiringSoon.map((med) => (
+                  <div
+                    key={med._id}
+                    className="p-4 rounded-2xl bg-amber-50/70 dark:bg-amber-950/25 border border-amber-200/80 dark:border-amber-800/40 flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <p className="text-sm font-bold text-[var(--text-primary)] truncate">
+                          {med.name}
+                        </p>
+                        <StatusPill variant="amber" className="tabular-nums">
+                          {med.daysLeft}d left
+                        </StatusPill>
+                      </div>
+                      <p className="text-xs text-amber-800 dark:text-amber-300 mt-1 tabular-nums">
+                        Expires: {String(med.expiryDate).split("T")[0]} • Stock:{" "}
+                        {med.quantity}
+                      </p>
+                    </div>
+                  </div>
+                ))}
               </div>
-              <span className="text-[11px] text-[var(--notion-text-muted)]">Threshold: Under 10 units</span>
+            )}
+          </section>
+
+          {/* 3. LOW STOCK */}
+          <section className="space-y-3">
+            <div className="flex items-center gap-2">
+              <AlertTriangle size={17} className="text-orange-500" />
+              <h2 className="text-sm font-bold text-[var(--text-primary)]">
+                Low &amp; Depleted Stock
+              </h2>
+              <StatusPill variant={lowStock.length > 0 ? "orange" : "stone"}>
+                {lowStock.length} {lowStock.length === 1 ? "item" : "items"}
+              </StatusPill>
             </div>
 
-            <div className="border border-[var(--notion-border)] rounded bg-[var(--notion-bg)] overflow-hidden w-full">
-              {lowStock.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-12 text-center text-[var(--notion-text-muted)] px-4">
-                  <CheckCircle2 size={24} className="text-emerald-500 mb-2 opacity-80" />
-                  <p className="text-sm font-medium text-[var(--notion-text)]">Stock levels are healthy</p>
-                  <p className="text-xs text-[var(--notion-text-muted)] mt-0.5">
-                    All inventory items have sufficient units on hand.
-                  </p>
-                </div>
-              ) : (
-                <div className="overflow-x-auto w-full">
-                  <table className="w-full min-w-[480px] text-left border-collapse text-xs">
-                    <thead>
-                      <tr className="bg-[var(--notion-surface)] border-b border-[var(--notion-border)] text-[var(--notion-text-muted)] font-medium">
-                        <th className="px-4 py-2 border-r border-[var(--notion-border)] w-[50%]">
-                          <span className="flex items-center gap-1 font-normal">
-                            <span className="text-[11px] opacity-70">Aa</span> Medicine Name
-                          </span>
-                        </th>
-                        <th className="px-4 py-2 border-r border-[var(--notion-border)] text-right w-[25%]">
-                          <span className="font-normal">Quantity Remaining</span>
-                        </th>
-                        <th className="px-4 py-2 w-[25%]">
-                          <span className="font-normal">Status</span>
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[var(--notion-border)]">
-                      {lowStock.map((med) => (
-                        <tr
-                          key={med._id}
-                          className="hover:bg-[var(--notion-hover)] transition-colors duration-100 group"
+            {lowStock.length === 0 ? (
+              <TactileCard>
+                <EmptyState
+                  icon={CheckCircle2}
+                  title="Stock levels are healthy"
+                  description="Every SKU currently has 10 or more units on hand."
+                  className="py-8"
+                />
+              </TactileCard>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {lowStock.map((med) => (
+                  <div
+                    key={med._id}
+                    className="p-4 rounded-2xl bg-orange-50/65 dark:bg-orange-950/20 border border-orange-200/80 dark:border-orange-800/40 flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <p className="text-sm font-bold text-[var(--text-primary)] truncate">
+                          {med.name}
+                        </p>
+                        <StatusPill
+                          variant={med.quantity === 0 ? "rose" : "orange"}
+                          className="tabular-nums"
                         >
-                          <td className="px-4 py-2.5 border-r border-[var(--notion-border)] font-medium text-[var(--notion-text)]">
-                            {med.name}
-                          </td>
-                          <td className="px-4 py-2.5 border-r border-[var(--notion-border)] text-right font-mono font-medium text-[var(--notion-text)]">
-                            {med.quantity}
-                          </td>
-                          <td className="px-4 py-2.5">
-                            <NotionTag variant={med.quantity === 0 ? "red" : "yellow"}>
-                              {med.quantity === 0 ? "Out of Stock" : `Low Stock (${med.quantity})`}
-                            </NotionTag>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
-          </div>
+                          {med.quantity === 0 ? "Out of stock" : `${med.quantity} left`}
+                        </StatusPill>
+                      </div>
+                      <p className="text-xs text-orange-800 dark:text-orange-300 mt-1 tabular-nums">
+                        {med.code || "NO-SKU"} • Unit price: ₹{Number(med.price).toFixed(2)}
+                      </p>
+                    </div>
+
+                    <TactileButton
+                      size="sm"
+                      variant="secondary"
+                      loading={restockingId === med._id}
+                      icon={PackagePlus}
+                      onClick={() => quickRestock(med, 25)}
+                      className="shrink-0"
+                    >
+                      +25 Stock
+                    </TactileButton>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
         </div>
       )}
     </div>

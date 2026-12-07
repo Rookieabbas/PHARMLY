@@ -1,4 +1,4 @@
-import { BrowserRouter as Router, Routes, Route } from "react-router-dom";
+import { BrowserRouter as Router, Routes, Route, Navigate } from "react-router-dom";
 import Login from "./pages/login";
 import Dashboard from "./pages/Dashboard";
 import Billing from "./pages/Billing";
@@ -14,30 +14,30 @@ function App() {
     <ThemeProvider>
       <Router>
         <Toaster
-          position="bottom-right"
+          position="top-right"
           reverseOrder={false}
           toastOptions={{
             duration: 3500,
-            className: "notion-toast",
             style: {
-              background: "var(--notion-bg)",
-              color: "var(--notion-text)",
-              border: "1px solid var(--notion-border)",
-              boxShadow: "var(--notion-shadow-popover)",
-              borderRadius: "6px",
+              background: "var(--bg-surface)",
+              color: "var(--text-primary)",
+              border: "1px solid var(--border-default)",
+              boxShadow: "var(--shadow-elevated)",
+              borderRadius: "14px",
               fontSize: "13px",
-              padding: "10px 14px",
+              fontWeight: 500,
+              padding: "11px 14px",
             },
             success: {
               iconTheme: {
-                primary: "#2383E2",
-                secondary: "#ffffff",
+                primary: "#2D7A5E",
+                secondary: "#FFFDF9",
               },
             },
             error: {
               iconTheme: {
-                primary: "#EB5757",
-                secondary: "#ffffff",
+                primary: "#D9542F",
+                secondary: "#FFFDF9",
               },
             },
           }}
@@ -49,10 +49,13 @@ function App() {
             <Route element={<Layout />}>
               <Route path="/dashboard" element={<Dashboard />} />
               <Route path="/billing" element={<Billing />} />
+              <Route path="/pos" element={<Billing />} />
               <Route path="/inventory" element={<Inventory />} />
               <Route path="/alerts" element={<Alerts />} />
             </Route>
           </Route>
+
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Router>
     </ThemeProvider>

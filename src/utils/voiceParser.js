@@ -14,10 +14,10 @@ export function soundex(str) {
     D: 3, T: 3,
     L: 4,
     M: 5, N: 5,
-    R: 6
+    R: 6,
   };
 
-  let first = s[0];
+  const first = s[0];
   let res = first;
   let prev = codes[first] || 0;
 
@@ -74,23 +74,16 @@ export function calculateSimilarity(s1, s2) {
   const maxLen = Math.max(a.length, b.length);
   const minLen = Math.min(a.length, b.length);
   if (minLen === 0) return 0;
-
-  // If length ratio is too distorted (e.g. 3 chars vs 15 chars), similarity is low
   if (minLen / maxLen < 0.4 && minLen > 3) return 0;
 
   const levDist = levenshtein(a, b);
   const levSim = 1 - levDist / maxLen;
-
-  // Soundex bonus ONLY if base similarity is already decent (> 0.5)
   const isSoundexMatch = soundex(a) === soundex(b);
-  const soundexBonus = (isSoundexMatch && levSim >= 0.5) ? 0.15 : 0;
+  const soundexBonus = isSoundexMatch && levSim >= 0.5 ? 0.15 : 0;
 
   return Math.min(1.0, levSim + soundexBonus);
 }
 
-/**
- * Spoken number dictionary
- */
 const NUMBER_WORDS = {
   zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5,
   six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
@@ -98,25 +91,29 @@ const NUMBER_WORDS = {
   sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19,
   twenty: 20, thirty: 30, forty: 40, fifty: 50,
   sixty: 60, seventy: 70, eighty: 80, ninety: 90,
-  hundred: 100, thousand: 1000
 };
 
 /**
- * Converts spoken numbers and colloquial pharmacy combinations
+ * Converts spoken numbers and colloquial pharmacy dosage combos
  */
 export function convertSpokenNumbers(text) {
   let res = text.toLowerCase();
 
   const colloquialCombos = {
+    "one thousand": "1000",
     "two fifty": "250",
     "two hundred fifty": "250",
+    "two hundred and fifty": "250",
+    "three seventy five": "375",
+    "three hundred seventy five": "375",
     "five hundred": "500",
-    "five hundred mg": "500 mg",
+    "six twenty five": "625",
     "six fifty": "650",
     "six hundred fifty": "650",
     "six hundred and fifty": "650",
     "one twenty": "120",
     "one hundred twenty": "120",
+    "one hundred and twenty": "120",
     "four hundred": "400",
     "one hundred": "100",
     "three fifty": "350",
@@ -124,7 +121,7 @@ export function convertSpokenNumbers(text) {
     "eight hundred": "800",
     "six five zero": "650",
     "two five zero": "250",
-    "five zero zero": "500"
+    "five zero zero": "500",
   };
 
   for (const [phrase, replacement] of Object.entries(colloquialCombos)) {
@@ -132,44 +129,41 @@ export function convertSpokenNumbers(text) {
     res = res.replace(regex, replacement);
   }
 
-  // Convert single digit words (e.g., "two tablets" -> "2 tablets")
   for (const [word, val] of Object.entries(NUMBER_WORDS)) {
-    if (val < 100) {
-      const regex = new RegExp(`\\b${word}\\b`, "gi");
-      res = res.replace(regex, val.toString());
-    }
+    const regex = new RegExp(`\\b${word}\\b`, "gi");
+    res = res.replace(regex, val.toString());
   }
 
   return res;
 }
 
 /**
- * Normalize speech text
+ * Normalize speech while preserving comma boundaries for multi-item splitting
  */
-export function normalizeSpeech(input) {
+export function normalizeSpeech(input, preserveSeparators = false) {
   if (!input) return "";
   let text = input.toLowerCase();
 
-  // Separate letter-digit concatenated boundaries: "amx250" -> "amx 250", "pcm500" -> "pcm 500"
+  // Separate letter-digit boundaries: "amx250" -> "amx 250"
   text = text.replace(/([a-zA-Z]+)(\d+)/g, "$1 $2");
   text = text.replace(/(\d+)([a-zA-Z]+)/g, "$1 $2");
 
-  // Remove punctuation characters
-  text = text.replace(/[^a-zA-Z0-9\s]/g, " ");
+  if (preserveSeparators) {
+    text = text.replace(/,/g, " , ");
+    text = text.replace(/[^a-zA-Z0-9,\s]/g, " ");
+  } else {
+    text = text.replace(/[^a-zA-Z0-9\s]/g, " ");
+  }
 
-  // Convert spoken number terms
   text = convertSpokenNumbers(text);
-
-  // Normalize units
   text = text.replace(/\b(milligrams|milligram|mgs)\b/gi, "mg");
   text = text.replace(/\b(milliliters|milliliter|mls)\b/gi, "ml");
-
   text = text.replace(/\s+/g, " ").trim();
   return text;
 }
 
 /**
- * Standard pharmacy alias map for abbreviations and speech-to-text variances
+ * Pharmacy abbreviation map for common shorthand & speech-to-text variants
  */
 export const PHARMACY_ALIASES = {
   amx: "Amoxicillin",
@@ -177,20 +171,22 @@ export const PHARMACY_ALIASES = {
   amoxi: "Amoxicillin",
   mox: "Amoxicillin",
   amoxicilin: "Amoxicillin",
-  pcm: "Paracetamol",
   para: "Paracetamol",
+  pcm: "Paracetamol",
   parasitamol: "Paracetamol",
   parasetamol: "Paracetamol",
-  dolo: "Paracetamol",
-  calpol: "Paracetamol",
   crocin: "Paracetamol",
+  calpol: "Paracetamol",
   pacimol: "Paracetamol",
   panadol: "Paracetamol",
-  az: "Azithral",
-  azee: "Azithral",
-  azithro: "Azithral",
-  azithromycin: "Azithral",
-  azithrol: "Azithral",
+  dolo: "Dolo 650",
+  az: "Azithromycin",
+  azee: "Azithromycin",
+  azithro: "Azithromycin",
+  azithrol: "Azithromycin",
+  azithromycin: "Azithromycin",
+  azithral: "Azithral",
+  cetri: "Cetirizine",
   ctz: "Cetirizine",
   cetzine: "Cetirizine",
   okacet: "Cetirizine",
@@ -203,12 +199,30 @@ export const PHARMACY_ALIASES = {
   ascoril: "Cough Syrup",
   ibu: "Ibuprofen",
   brufen: "Ibuprofen",
-  combiflam: "Ibuprofen"
+  combiflam: "Ibuprofen",
+  pantop: "Pantoprazole",
+  pantocid: "Pantoprazole",
+  atorva: "Atorvastatin",
+  met: "Metformin",
 };
 
 /**
- * Command definitions ordered by longest trigger phrase first
+ * Expand abbreviations in a spoken query to improve fuzzy matching
  */
+export function expandPharmacyAbbreviations(query) {
+  const tokens = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const hasExplicitNumber = tokens.some((t) => /^\d+$/.test(t));
+
+  const expandedTokens = tokens.map((tok) => {
+    if (tok === "dolo" && hasExplicitNumber) {
+      return "dolo";
+    }
+    return PHARMACY_ALIASES[tok] ? PHARMACY_ALIASES[tok].toLowerCase() : tok;
+  });
+
+  return expandedTokens.join(" ").replace(/\s+/g, " ").trim();
+}
+
 export const COMMAND_TRIGGERS = [
   { command: "check_stock", trigger: "check stock of" },
   { command: "check_stock", trigger: "check stock" },
@@ -267,12 +281,9 @@ export const COMMAND_TRIGGERS = [
   { command: "search", trigger: "look for" },
   { command: "search", trigger: "search" },
   { command: "search", trigger: "lookup" },
-  { command: "search", trigger: "find" }
+  { command: "search", trigger: "find" },
 ];
 
-/**
- * Extracts command and strips it from speech
- */
 export function extractCommand(normalizedText) {
   for (const { command, trigger } of COMMAND_TRIGGERS) {
     const regex = new RegExp(`\\b${trigger}\\b`, "i");
@@ -284,41 +295,71 @@ export function extractCommand(normalizedText) {
   return { command: null, cleanedText: normalizedText, matchedTrigger: null };
 }
 
+const DOSAGE_NUMBERS = new Set([
+  "50", "75", "80", "100", "120", "125", "150", "200", "250",
+  "300", "350", "375", "400", "450", "500", "600", "625", "650",
+  "750", "800", "1000",
+]);
+
 /**
- * Extracts strength (e.g. 250, 500, 650, 10, 100) and quantity from speech
+ * Separately extracts quantity ("3", "two", "a", "2 tablets") and dosage ("250", "500", "650")
+ * so dosage numbers are never mistaken for cart quantities.
  */
 export function extractStrengthAndQuantity(text) {
-  let strength = null;
+  let remaining = text.trim();
   let quantity = 1;
+  let strength = null;
 
-  // Check for strength with explicit mg/ml: e.g. "500 mg" or "500mg" or "250ml"
-  const strengthUnitMatch = text.match(/\b(\d+)\s*(mg|ml)\b/i);
-  if (strengthUnitMatch) {
-    strength = strengthUnitMatch[1];
-  }
-
-  // Check for standalone strength numbers (common pharmaceutical dosages)
-  if (!strength) {
-    const strengthMatch = text.match(/\b(250|500|650|120|400|100|10|25|50|75|80|150)\b/);
-    if (strengthMatch) {
-      strength = strengthMatch[1];
-    }
-  }
-
-  // Check for quantity (e.g. "2 tablets", "3 bottles", "qty 4", "quantity 2")
-  const qtyMatch = text.match(/\b(?:qty|quantity|count|take)?\s*(\d+)\s*(?:tablets?|capsules?|bottles?|strips?|units?|items?)\b/i);
-  if (qtyMatch && qtyMatch[1] && qtyMatch[1] !== strength) {
-    const q = parseInt(qtyMatch[1], 10);
+  // 1. Explicit unit quantity anywhere: e.g. "2 tablets", "qty 3", "3 strips"
+  const explicitUnitRegex = /\b(?:qty|quantity|count|take)?\s*(\d+)\s*(?:tablets?|tabs?|capsules?|caps?|bottles?|strips?|units?|items?|packs?)\b/i;
+  const unitMatch = remaining.match(explicitUnitRegex);
+  if (unitMatch && unitMatch[1]) {
+    const q = parseInt(unitMatch[1], 10);
     if (q > 0 && q < 100) {
       quantity = q;
+      remaining = remaining.replace(unitMatch[0], " ").replace(/\s+/g, " ").trim();
+    }
+  } else {
+    // 2. Leading indefinite article ("a dolo 650", "an azithro 500")
+    const articleMatch = remaining.match(/^(?:a|an)\s+(?=[a-zA-Z])/i);
+    if (articleMatch) {
+      quantity = 1;
+      remaining = remaining.slice(articleMatch[0].length).trim();
+    } else {
+      // 3. Leading numeric quantity before medicine name (e.g. "3 paracetamol 650", "2 amx 250")
+      const leadingQtyMatch = remaining.match(/^(\d+)\s+(?!mg\b|ml\b|mcg\b|g\b)([a-zA-Z].*)$/i);
+      if (leadingQtyMatch) {
+        const candidateQty = parseInt(leadingQtyMatch[1], 10);
+        if (candidateQty >= 1 && candidateQty <= 30 && !DOSAGE_NUMBERS.has(leadingQtyMatch[1])) {
+          quantity = candidateQty;
+          remaining = leadingQtyMatch[2].trim();
+        }
+      }
     }
   }
 
-  return { strength, quantity };
+  // Strip leftover filler words like "of", "the", "please"
+  const cleanedQuery = remaining
+    .replace(/\b(please|uh|um|the|to|cart|in|of|for|with)\b/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  // 4. Extract dosage strength from cleanedQuery (e.g. "650", "250mg", "500 mg")
+  const strengthUnitMatch = cleanedQuery.match(/\b(\d+)\s*(?:mg|ml|mcg|g)\b/i);
+  if (strengthUnitMatch) {
+    strength = strengthUnitMatch[1];
+  } else {
+    const standaloneStrength = cleanedQuery.match(/\b(1000|800|750|650|625|600|500|450|400|375|350|300|250|200|150|125|120|100|80|75|50|40|30|25|20|15|10|5)\b/);
+    if (standaloneStrength) {
+      strength = standaloneStrength[1];
+    }
+  }
+
+  return { strength, quantity, cleanedQuery };
 }
 
 /**
- * Builds searchable index of medicines from MongoDB dataset
+ * Builds Fuse.js index across name, genericName, salt, brand, code, and expanded aliases
  */
 export function buildMedicineIndex(medicines = []) {
   const index = [];
@@ -326,30 +367,37 @@ export function buildMedicineIndex(medicines = []) {
   for (const med of medicines) {
     const rawName = med.name || "";
     const rawCode = med.code || "";
+    const genericName = med.genericName || "";
+    const salt = med.salt || "";
+    const brand = med.brand || "";
 
-    // Extract numbers / strength from name or code (e.g. 500 from "Paracetamol 500mg" or "PCM500")
     const strengthMatch = rawName.match(/(\d+)/) || rawCode.match(/(\d+)/);
     const medStrength = strengthMatch ? strengthMatch[1] : null;
-
-    // Base name without numbers/units (e.g. "Paracetamol" from "Paracetamol 500mg")
-    const baseName = rawName.replace(/\d+\s*(mg|ml)?/gi, "").replace(/\s+/g, " ").trim();
+    const baseName = rawName.replace(/\d+\s*(mg|ml|mcg|g)?/gi, "").replace(/\s+/g, " ").trim();
 
     const searchTerms = new Set([
       rawName.toLowerCase(),
-      baseName.toLowerCase()
+      baseName.toLowerCase(),
     ]);
+
+    if (genericName) searchTerms.add(genericName.toLowerCase());
+    if (salt) searchTerms.add(salt.toLowerCase());
+    if (brand) searchTerms.add(brand.toLowerCase());
 
     if (rawCode) {
       searchTerms.add(rawCode.toLowerCase());
-      const spacedCode = rawCode.replace(/([a-zA-Z]+)(\d+)/g, "$1 $2").toLowerCase();
-      searchTerms.add(spacedCode);
-      const codeLetters = rawCode.replace(/\d+/g, "").toLowerCase();
-      searchTerms.add(codeLetters);
+      searchTerms.add(rawCode.replace(/([a-zA-Z]+)(\d+)/g, "$1 $2").toLowerCase());
+      searchTerms.add(rawCode.replace(/\d+/g, "").toLowerCase());
     }
 
-    // Add aliases matching baseName
     for (const [alias, canonical] of Object.entries(PHARMACY_ALIASES)) {
-      if (canonical.toLowerCase() === baseName.toLowerCase()) {
+      const canLower = canonical.toLowerCase();
+      if (
+        canLower === baseName.toLowerCase() ||
+        canLower === rawName.toLowerCase() ||
+        (genericName && canLower === genericName.toLowerCase()) ||
+        (salt && canLower === salt.toLowerCase())
+      ) {
         searchTerms.add(alias);
         if (medStrength) {
           searchTerms.add(`${alias} ${medStrength}`);
@@ -360,60 +408,249 @@ export function buildMedicineIndex(medicines = []) {
     index.push({
       medicine: med,
       rawName,
+      genericName,
+      salt,
+      brand,
       code: rawCode,
       baseName,
       strength: medStrength,
-      searchTerms: Array.from(searchTerms)
+      searchTerms: Array.from(searchTerms).filter(Boolean),
     });
   }
 
-  // Initialize Fuse.js instance with stricter threshold to reject gibberish
   const fuse = new Fuse(index, {
-    keys: ["searchTerms", "rawName", "code", "baseName"],
-    threshold: 0.35, // Stricter threshold (lower = stricter)
+    keys: [
+      { name: "rawName", weight: 0.4 },
+      { name: "searchTerms", weight: 0.4 },
+      { name: "genericName", weight: 0.25 },
+      { name: "salt", weight: 0.25 },
+      { name: "brand", weight: 0.2 },
+      { name: "code", weight: 0.2 },
+      { name: "baseName", weight: 0.25 },
+    ],
+    threshold: 0.4,
     includeScore: true,
     minMatchCharLength: 2,
-    ignoreLocation: true
+    ignoreLocation: true,
   });
 
   return { index, fuse };
 }
 
-/**
- * Generate 1 to 4 word n-grams from a list of tokens
- */
 export function generateNgrams(tokens) {
   const ngrams = [];
   const maxN = Math.min(4, tokens.length);
-
   for (let n = 1; n <= maxN; n++) {
     for (let i = 0; i <= tokens.length - n; i++) {
-      const chunk = tokens.slice(i, i + n).join(" ");
-      ngrams.push(chunk);
+      ngrams.push(tokens.slice(i, i + n).join(" "));
     }
   }
-
   return ngrams;
 }
 
-/**
- * Common non-medicine conversational English words that should never match a medicine
- */
 const COMMON_CONVERSATIONAL_WORDS = new Set([
   "hello", "hi", "hey", "how", "are", "you", "today", "good", "morning",
   "evening", "afternoon", "what", "is", "this", "that", "there", "here",
   "like", "phrase", "test", "gibberish", "okay", "fine", "cool", "yeah",
   "yes", "no", "not", "why", "who", "when", "where", "can", "could",
-  "would", "should", "will", "shall", "about", "some", "any", "more"
+  "would", "should", "will", "shall", "about", "some", "any", "more",
 ]);
 
+function matchClauseToMedicine(cleanedQuery, extractedStrength, indexData) {
+  const { index, fuse } = indexData;
+  if (!cleanedQuery || index.length === 0) {
+    return { medicine: null, confidence: 0, suggestions: [], matchedPhrase: "" };
+  }
+
+  const expandedQuery = expandPharmacyAbbreviations(cleanedQuery);
+  const queryVariants = Array.from(new Set([cleanedQuery, expandedQuery])).filter(Boolean);
+
+  const candidates = [];
+
+  for (const variant of queryVariants) {
+    const tokens = variant.split(/\s+/).filter(Boolean);
+    const ngrams = Array.from(new Set([...generateNgrams(tokens), variant]));
+
+    for (const phrase of ngrams) {
+      const trimmed = phrase.trim();
+      if (!trimmed || trimmed.length < 2) continue;
+
+      const phraseWords = trimmed.split(/\s+/);
+      if (phraseWords.every((w) => COMMON_CONVERSATIONAL_WORDS.has(w))) continue;
+
+      // A. Fuse.js fuzzy match (threshold 0.4)
+      const fuseResults = fuse.search(trimmed);
+      for (const r of fuseResults.slice(0, 6)) {
+        const fuseScore = 1 - (r.score || 0);
+        if (fuseScore >= 0.52) {
+          candidates.push({ entry: r.item, score: fuseScore, phrase: trimmed });
+        }
+      }
+
+      // B. Phonetic / Levenshtein fallback
+      for (const item of index) {
+        for (const term of item.searchTerms) {
+          const sim = calculateSimilarity(trimmed, term);
+          if (sim >= 0.68) {
+            candidates.push({ entry: item, score: sim, phrase: trimmed });
+          }
+        }
+      }
+    }
+  }
+
+  if (candidates.length === 0) {
+    // Broad fallback for suggestions
+    const broadSuggestions = fuse
+      .search(expandedQuery || cleanedQuery)
+      .slice(0, 3)
+      .map((r) => r.item.medicine);
+
+    return {
+      medicine: null,
+      confidence: 0,
+      suggestions: broadSuggestions,
+      matchedPhrase: "",
+    };
+  }
+
+  const medicineScoreMap = new Map();
+
+  for (const cand of candidates) {
+    const medId = cand.entry.medicine._id || cand.entry.medicine.name;
+    let score = cand.score;
+
+    if (extractedStrength && cand.entry.strength) {
+      if (cand.entry.strength === extractedStrength) {
+        score += 0.35;
+      } else {
+        score -= 0.3;
+      }
+    }
+
+    // If user simply said "dolo" without dosage, favor "Dolo 650"
+    if (
+      !extractedStrength &&
+      /\bdolo\b/i.test(cleanedQuery) &&
+      cand.entry.rawName.toLowerCase() === "dolo 650"
+    ) {
+      score += 0.25;
+    }
+
+    score = Math.max(0, score);
+
+    if (!medicineScoreMap.has(medId) || medicineScoreMap.get(medId).score < score) {
+      medicineScoreMap.set(medId, {
+        medicine: cand.entry.medicine,
+        score,
+        phrase: cand.phrase,
+        entry: cand.entry,
+      });
+    }
+  }
+
+  const sorted = Array.from(medicineScoreMap.values()).sort((a, b) => b.score - a.score);
+  const bestMatch = sorted[0];
+
+  const suggestions = sorted
+    .slice(1, 4)
+    .filter((s) => s.score >= 0.35)
+    .map((s) => s.medicine);
+
+  const confidenceThreshold = 0.6;
+
+  if (bestMatch && bestMatch.score >= confidenceThreshold) {
+    const finalConf = Math.min(1.0, bestMatch.score);
+    return {
+      medicine: bestMatch.medicine,
+      confidence: Number(finalConf.toFixed(2)),
+      suggestions: finalConf < 0.85 ? suggestions : [],
+      matchedPhrase: bestMatch.phrase,
+      strength: extractedStrength || bestMatch.entry.strength,
+    };
+  }
+
+  return {
+    medicine: null,
+    confidence: bestMatch ? Number(Math.min(1.0, bestMatch.score).toFixed(2)) : 0,
+    suggestions: sorted.slice(0, 3).map((s) => s.medicine),
+    matchedPhrase: bestMatch ? bestMatch.phrase : "",
+    strength: extractedStrength,
+  };
+}
+
 /**
- * Main Voice Parser:
- * Normalizes input, detects commands, extracts strength/quantity,
- * performs n-gram fuzzy & phonetic matching against real MongoDB medicines.
+ * Multi-item Voice Parser:
+ * Splits compound speech on "and", "also", "plus", or commas,
+ * parses separate quantity vs dosage, and fuzzy-matches against MongoDB medicines.
+ */
+export function parseVoiceCommands(rawSpeech, medicines = []) {
+  if (!rawSpeech || typeof rawSpeech !== "string" || !rawSpeech.trim()) {
+    return [];
+  }
+
+  const normalizedFull = normalizeSpeech(rawSpeech, true);
+  const segments = normalizedFull
+    .split(/\s*(?:,|\b(?:and|also|plus)\b)\s*/i)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const indexData = buildMedicineIndex(medicines);
+  const results = [];
+  let inheritedCommand = null;
+
+  for (const segment of segments) {
+    const cleanSeg = segment.replace(/,/g, " ").replace(/\s+/g, " ").trim();
+    if (!cleanSeg) continue;
+
+    const { command: explicitCommand, cleanedText } = extractCommand(cleanSeg);
+    const command = explicitCommand || inheritedCommand;
+
+    if (explicitCommand && ["add", "remove"].includes(explicitCommand)) {
+      inheritedCommand = explicitCommand;
+    }
+
+    const strippedSystem = cleanedText.replace(/\b(cart|all|mic|listening)\b/g, "").trim();
+    if (["clear", "bill", "stop"].includes(command) && (!strippedSystem || strippedSystem.length <= 2)) {
+      results.push({
+        command,
+        medicine: null,
+        strength: null,
+        quantity: 1,
+        query: cleanSeg,
+        confidence: 1.0,
+        suggestions: [],
+        rawText: segment,
+        matchedPhrase: command,
+      });
+      continue;
+    }
+
+    const { strength, quantity, cleanedQuery } = extractStrengthAndQuantity(cleanedText);
+    const match = matchClauseToMedicine(cleanedQuery, strength, indexData);
+
+    results.push({
+      command: command || "add",
+      medicine: match.medicine,
+      strength: match.strength || strength,
+      quantity,
+      query: cleanedQuery,
+      confidence: match.confidence,
+      suggestions: match.suggestions,
+      rawText: segment,
+      matchedPhrase: match.matchedPhrase,
+    });
+  }
+
+  return results;
+}
+
+/**
+ * Single-result wrapper preserved for backward compatibility
  */
 export function parseVoiceInput(rawSpeech, medicines = []) {
-  if (!rawSpeech || typeof rawSpeech !== "string" || !rawSpeech.trim()) {
+  const list = parseVoiceCommands(rawSpeech, medicines);
+  if (list.length === 0) {
     return {
       command: null,
       medicine: null,
@@ -422,178 +659,8 @@ export function parseVoiceInput(rawSpeech, medicines = []) {
       confidence: 0,
       suggestions: [],
       rawText: rawSpeech || "",
-      matchedPhrase: ""
+      matchedPhrase: "",
     };
   }
-
-  const rawText = rawSpeech.trim();
-  const normalized = normalizeSpeech(rawText);
-
-  // 1. Extract command
-  const { command, cleanedText } = extractCommand(normalized);
-
-  // If command is pure system command like "clear", "bill", "stop" without medicine:
-  const strippedOfCommandWords = cleanedText.replace(/\b(cart|all|mic|listening)\b/g, "").trim();
-  if (["clear", "bill", "stop"].includes(command) && (!strippedOfCommandWords || strippedOfCommandWords.length <= 2)) {
-    return {
-      command,
-      medicine: null,
-      strength: null,
-      quantity: 1,
-      confidence: 1.0,
-      suggestions: [],
-      rawText,
-      matchedPhrase: command
-    };
-  }
-
-  // 2. Extract strength and quantity from the text
-  const { strength: extractedStrength, quantity } = extractStrengthAndQuantity(cleanedText);
-
-  // 3. Build medicine index from MongoDB dataset
-  const { index, fuse } = buildMedicineIndex(medicines);
-
-  if (medicines.length === 0) {
-    return {
-      command: command || "add",
-      medicine: null,
-      strength: extractedStrength,
-      quantity,
-      confidence: 0,
-      suggestions: [],
-      rawText,
-      matchedPhrase: ""
-    };
-  }
-
-  // 4. Tokenize cleaned text and generate n-grams (1 to 4 words)
-  // Filter out pure filler words: "please", "uh", "um", "the", "to", "cart", "in", "of", "a", "an", "for"
-  const tokens = cleanedText
-    .split(/\s+/)
-    .filter((w) => !["uh", "um", "please", "the", "to", "cart", "in", "of", "a", "an", "for", "with"].includes(w));
-
-  const ngrams = generateNgrams(tokens);
-  if (!ngrams.includes(cleanedText) && cleanedText) {
-    ngrams.push(cleanedText);
-  }
-
-  const candidates = [];
-
-  for (const phrase of ngrams) {
-    const trimmed = phrase.trim();
-    if (!trimmed || trimmed.length < 2) continue;
-
-    // If entire phrase consists ONLY of common conversational non-medicine words, ignore it
-    const phraseWords = trimmed.split(/\s+/);
-    if (phraseWords.every(w => COMMON_CONVERSATIONAL_WORDS.has(w))) {
-      continue;
-    }
-
-    // A. Check Fuse.js fuzzy search
-    const fuseResults = fuse.search(trimmed);
-    for (const r of fuseResults) {
-      const fuseScore = 1 - (r.score || 0);
-      if (fuseScore >= 0.65) {
-        candidates.push({
-          entry: r.item,
-          score: fuseScore,
-          phrase: trimmed
-        });
-      }
-    }
-
-    // B. Check direct phonetic & alias matching against indexed terms
-    for (const item of index) {
-      for (const term of item.searchTerms) {
-        const sim = calculateSimilarity(trimmed, term);
-        if (sim >= 0.70) {
-          candidates.push({
-            entry: item,
-            score: sim,
-            phrase: trimmed
-          });
-        }
-      }
-    }
-  }
-
-  if (candidates.length === 0) {
-    return {
-      command: command || "add",
-      medicine: null,
-      strength: extractedStrength,
-      quantity,
-      confidence: 0,
-      suggestions: [],
-      rawText,
-      matchedPhrase: ""
-    };
-  }
-
-  // Aggregate candidate scores by medicine ID
-  const medicineScoreMap = new Map();
-
-  for (const cand of candidates) {
-    const medId = cand.entry.medicine._id || cand.entry.medicine.name;
-    let score = cand.score;
-
-    // Match strength explicitly:
-    // If user specified 650, medicine with 650 gets heavy boost (+0.35)
-    // Medicine with 500 gets heavy penalty (-0.35)
-    if (extractedStrength && cand.entry.strength) {
-      if (cand.entry.strength === extractedStrength) {
-        score += 0.35;
-      } else {
-        score -= 0.35;
-      }
-    }
-
-    score = Math.min(1.0, Math.max(0, score));
-
-    if (!medicineScoreMap.has(medId) || medicineScoreMap.get(medId).score < score) {
-      medicineScoreMap.set(medId, {
-        medicine: cand.entry.medicine,
-        score,
-        phrase: cand.phrase,
-        entry: cand.entry
-      });
-    }
-  }
-
-  // Sort descending by score
-  const sorted = Array.from(medicineScoreMap.values()).sort((a, b) => b.score - a.score);
-  const bestMatch = sorted[0];
-
-  // Suggestions: next 2 or 3 alternatives if available
-  const suggestions = sorted
-    .slice(1, 4)
-    .filter((s) => s.score >= 0.40)
-    .map((s) => s.medicine);
-
-  const confidenceThreshold = 0.65;
-
-  if (bestMatch && bestMatch.score >= confidenceThreshold) {
-    return {
-      command: command || "add",
-      medicine: bestMatch.medicine,
-      strength: extractedStrength || bestMatch.entry.strength,
-      quantity,
-      confidence: Number(bestMatch.score.toFixed(2)),
-      suggestions: bestMatch.score < 0.85 ? suggestions : [],
-      rawText,
-      matchedPhrase: bestMatch.phrase
-    };
-  }
-
-  // Low confidence: return top suggestions to tap
-  return {
-    command: command || "add",
-    medicine: null,
-    strength: extractedStrength,
-    quantity,
-    confidence: bestMatch ? Number(bestMatch.score.toFixed(2)) : 0,
-    suggestions: sorted.slice(0, 3).map((s) => s.medicine),
-    rawText,
-    matchedPhrase: bestMatch ? bestMatch.phrase : ""
-  };
+  return list[0];
 }
