@@ -4,7 +4,7 @@ A modern, high-performance SaaS platform for pharmacy management. Pharmly stream
 
 ## LIVE ON VERCEL 
 
-https://pharmly-azure.vercel.app/
+https://pharmly-azure.vercel.app
 
 
 ## 🚀 Features
